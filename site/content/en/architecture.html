@@ -9,7 +9,10 @@
 </ol>
 <p>Each connection gets its own local adapter keys and UniFi profile. Separate routing tables and NAT operate inside <code>awgm</code>. The <code>amneziawg-go</code> engine runs in userspace and comes prebuilt, so no compilation on the gateway is required.</p>
 
-<h2 id="components">Components in version 0.3.5</h2>
+<h2 id="server">How a remote device reaches the internet</h2>
+<p>The phone establishes an incoming AWG tunnel to the UDP port on the gateway. Server sends its packets through the active exit of the selected AmneziaWG Client connection. A backup exit uses the same phone profile. The Server panel controls the choice of exit. Internet traffic is blocked when no exit is available.</p>
+<p>To reach devices on directly connected IPv4 LANs and VLANs, enable LAN access in Server settings. For AirPlay or printer discovery, also enable Bonjour and reimport the device profile. Discovery depends on the VPN app forwarding multicast into the tunnel. Both settings default to off.</p>
+<h2 id="components">Components in version {{version}}</h2>
 <div class="table-scroll"><table>
   <thead><tr><th>Component</th><th>Role</th></tr></thead>
   <tbody>
@@ -17,6 +20,7 @@
     <tr><td><code>panel-module.js</code>, <code>panel_service.py</code></td><td>Provides the UniFi panel, remote access settings and the standalone AWG panel API.</td></tr>
     <tr><td><code>telemetry.py</code></td><td>Records transfer rates, monthly traffic and 24-hour availability history in a local SQLite database.</td></tr>
     <tr><td><code>maintain.py</code>, <code>recovery.py</code></td><td>Maintains recognized UI changes, restores missing files and starts services.</td></tr>
+    <tr><td><code>server_manager.py</code>, <code>server_runtime.py</code></td><td>Accepts remote devices, issues their profiles and routes traffic through the selected Client connection.</td></tr>
   </tbody>
 </table></div>
 
