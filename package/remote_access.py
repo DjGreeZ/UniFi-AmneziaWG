@@ -10,6 +10,7 @@ import shlex
 import shutil
 import socket
 import subprocess
+import tempfile
 import threading
 
 ROOT = Path('/data/awg-native')
@@ -29,10 +30,30 @@ def run(*args, check=True, input=None):
 
 def write(path, value, mode=0o600):
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + '.tmp')
-    tmp.write_text(value)
-    tmp.chmod(mode)
-    tmp.replace(path)
+    fd, name = tempfile.mkstemp(prefix='.' + path.name + '-', dir=path.parent)
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as stream:
+            os.fchmod(stream.fileno(), mode)
+            stream.write(value)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(name, path)
+    finally:
+        Path(name).unlink(missing_ok=True)
+
+
+def stored_verifier(config):
+    """Only reuse the PBKDF2 record written by this application."""
+    record = config.get('password')
+    if not isinstance(record, dict):
+        return None
+    salt, digest, rounds = record.get('salt'), record.get('hash'), record.get('iterations')
+    if (not isinstance(salt, str) or not re.fullmatch('[a-f0-9]{32}', salt)
+            or not isinstance(digest, str) or not re.fullmatch('[a-f0-9]{64}', digest)
+            or type(rounds) is not int or rounds != 600000):
+        return None
+    return {'salt': bytes.fromhex(salt).hex(), 'hash': bytes.fromhex(digest).hex(),
+            'iterations': rounds}
 
 
 def load():
@@ -70,7 +91,9 @@ def validate(data, old, owner):
     if not isinstance(enabled, bool) or not isinstance(any_ip, bool):
         raise ValueError('Неверные настройки доступа')
     if not enabled:
-        return {**old, 'enabled': False, 'sections': []}
+        return {'enabled': False, 'sections': [], 'port': old.get('port', 8449),
+                'allow_any': old.get('allow_any', False), 'allow': old.get('allow', []),
+                'password': stored_verifier(old), 'owner': old.get('owner')}
     visible = data.get('sections', sections(old) or ['client'])
     if not isinstance(visible, list) or not visible or len(visible) > 2 or any(s not in ('client', 'server') for s in visible):
         raise ValueError('Выберите панели для внешнего доступа.')
@@ -97,7 +120,7 @@ def validate(data, old, owner):
     password = data.get('password', '')
     if not isinstance(password, str) or len(password) > 256:
         raise ValueError('Неверный пароль')
-    hashed = old.get('password')
+    hashed = stored_verifier(old)
     if password:
         if len(password) < 12:
             raise ValueError('Пароль должен содержать не менее 12 символов')
@@ -199,6 +222,23 @@ http {
 '''.replace('PORT', str(config['port'])).replace('ACL', acl)
 
 
+def check_tcp_port(port):
+    # The local bind alone cannot detect an existing per-address listener.
+    for table in (Path('/proc/net/tcp'), Path('/proc/net/tcp6')):
+        try:
+            with table.open() as sockets:
+                next(sockets, None)
+                for line in sockets:
+                    fields = line.split()
+                    if len(fields) > 3 and fields[3] == '0A' and fields[1].endswith(f':{port:04X}'):
+                        raise ValueError('TCP-порт уже занят. Выберите другой порт.')
+        except FileNotFoundError:
+            continue
+    with socket.socket() as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        probe.bind(('127.0.0.1', port))
+
+
 def start(config):
     tls()
     write(REMOTE / 'nginx.conf', nginx_config(config))
@@ -227,9 +267,7 @@ def configure(data, owner):
         stop()
         try:
             if candidate['enabled']:
-                with socket.socket() as probe:
-                    probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-                    probe.bind(('0.0.0.0', candidate['port']))
+                check_tcp_port(candidate['port'])
                 start(candidate)
             write(CONFIG, json.dumps(candidate))
         except Exception:

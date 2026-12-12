@@ -139,9 +139,21 @@ class ServerRuntime:
     def check_port(self, port):
         if self.pid() and self.run(self.awg, 'show', IFACE, 'listen-port').strip() == str(port):
             return
+        # A listener bound only to a WAN or VLAN is invisible to a loopback probe.
+        # Check both Linux UDP tables in the namespace holding the server socket.
+        for table in (Path('/proc/net/udp'), Path('/proc/net/udp6')):
+            try:
+                with table.open() as sockets:
+                    next(sockets, None)
+                    for line in sockets:
+                        fields = line.split()
+                        if len(fields) > 1 and fields[1].endswith(f':{port:04X}'):
+                            raise ValueError('UDP-порт уже занят. Выберите другой порт.')
+            except FileNotFoundError:
+                continue
         try:
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-                probe.bind(('0.0.0.0', port))
+                probe.bind(('127.0.0.1', port))
         except OSError as error:
             raise ValueError('UDP-порт уже занят. Выберите другой порт.') from error
 

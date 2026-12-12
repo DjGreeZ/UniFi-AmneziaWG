@@ -29,9 +29,14 @@ def endpoint(value):
         raise ValueError('Для проверки нужен HTTPS на порту 443.')
     if re.fullmatch(r'[\d.]+', host):
         public_ip(host)
-    elif (len(host) > 253 or not re.fullmatch(r'(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}', host)
-          or host.endswith(('.local', '.internal', '.lan', '.home.arpa', '.localhost'))):
-        raise ValueError('Укажите публичное доменное имя или IPv4-адрес.')
+    else:
+        labels = host.split('.')
+        if (len(host) > 253 or len(labels) < 2 or not 2 <= len(labels[-1]) <= 63
+                or not labels[-1].isalpha()
+                or host.endswith(('.local', '.internal', '.lan', '.home.arpa', '.localhost'))
+                or any(not 1 <= len(label) <= 63 or label.startswith('-') or label.endswith('-')
+                       or not label.replace('-', '').isalnum() for label in labels)):
+            raise ValueError('Укажите публичное доменное имя или IPv4-адрес.')
     return 'https://' + host + (url.path or ('/cdn-cgi/trace' if host in ('1.1.1.1', '1.0.0.1') else '/'))
 
 
@@ -58,10 +63,15 @@ def load(path):
 
 
 def validate_routes(text, settings):
-    match = re.search(r'^\s*AllowedIPs\s*=\s*(.+)$', text, re.M)
-    if not match:
+    for line in text.splitlines():
+        key, sep, value = line.partition('=')
+        if sep and key.strip() == 'AllowedIPs':
+            if not value.strip():
+                raise ValueError('В конфиге не заданы сети AllowedIPs.')
+            nets = [ipaddress.ip_network(v.strip(), strict=False) for v in value.split(',')]
+            break
+    else:
         raise ValueError('В конфиге нет AllowedIPs.')
-    nets = [ipaddress.ip_network(v.strip(), strict=False) for v in match[1].split(',')]
     for url in (settings['primary'], settings['secondary']):
         if url:
             host = urlsplit(url).hostname
