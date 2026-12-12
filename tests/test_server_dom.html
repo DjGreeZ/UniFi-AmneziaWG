@@ -1,0 +1,212 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Server panel browser test</title>
+<link rel="stylesheet" href="../package/server.css">
+<main id="mount"></main><output id="result">PENDING</output>
+<script src="../package/server-view.js"></script>
+<script src="../package/remote-widgets.js"></script>
+<script>
+(async () => {
+  const root = document.querySelector('#mount');
+  const result = document.querySelector('#result');
+  let state = {configured:false, enabled:false, running:false, endpoint:'', port:51830,
+    suggested_endpoint:'vpn.example.org', primary:'', connections:[{id:'1',name:'Основной'}], peers:[],events:[]};
+  const calls = [];
+  const copied=[], saved=[];
+  let clipboardBlocked=false;
+  Object.defineProperty(navigator,'clipboard',{configurable:true,value:{async writeText(text){
+    if(clipboardBlocked) throw Error('unavailable');
+    copied.push(text);
+  }}});
+  HTMLAnchorElement.prototype.click=function(){saved.push(this.download);};
+  function check(condition, message) { if (!condition) throw Error(message); }
+  const request = async (action, data) => {
+    if (action === 'state') return structuredClone(state);
+    calls.push(action==='export'?data.format:action);
+    if (action === 'configure') {
+      state = {...state, ...data, configured:true, running:data.enabled, active_exit:data.enabled?'1':''};
+      state.events.unshift({time:1700000000,name:'Сервер',message:'Изменены настройки'});
+      return {};
+    }
+    if (action === 'add') {
+      state.peers.push({id:'demo', name:data.name, ip:'10.0.0.2', handshake:0, received:0, sent:0});
+      return {id:'demo'};
+    }
+    if (action === 'export') {
+      check(data.id==='demo', 'wrong peer');
+      if(data.format==='qr') return {images:['data:image/svg+xml,%3Csvg/%3E']};
+      return {text:data.format==='vpn'?'vpn://test-only':'test profile'};
+    }
+    if (action === 'revoke') { state.peers=[]; return {}; }
+    throw Error('unexpected action');
+  };
+  const tick = () => new Promise(resolve=>setTimeout(resolve,0));
+  const click = text => {
+    const b = [...root.querySelectorAll('button')].find(el=>el.textContent===text);
+    check(b,'missing button '+text); b.click();
+  };
+  const form = () => root.querySelector('dialog form');
+  window.confirm=()=>true;
+  const stop = mountAmneziaServer(root,request);
+  try {
+    await tick(); click('События');
+    check(root.querySelector('.as-events').textContent==='Событий пока нет','empty journal before setup');
+    check(root.querySelector('button[aria-selected=true]').textContent==='События','selected event tab');
+    click('Создать сервер');
+    check(form().querySelector('input').value==='vpn.example.org','endpoint hint');
+    const [enabled,lan,bonjour]=form().querySelectorAll('[type=checkbox]');
+    check(!lan.checked && !bonjour.checked && bonjour.parentNode.hidden,'LAN and Bonjour default off');
+    lan.click();bonjour.click();check(!bonjour.parentNode.hidden && bonjour.checked,'Bonjour opt-in');
+    lan.click();check(!bonjour.checked && bonjour.parentNode.hidden,'no discovery without LAN access');
+    form().querySelector('[type=checkbox]').checked=true;
+    form().requestSubmit(); await tick();
+    check(root.querySelector('.as-status').textContent.includes('Работает'),'server status');
+    click('События');
+    check(root.querySelector('.as-events time[datetime]') && root.querySelector('.as-events').textContent.includes('Изменены настройки'),'event with time');
+    check(!root.querySelector('.as-status').checkVisibility(),'overview hidden on events tab');
+    click('Сервер');
+    click('Добавить устройство');
+    form().querySelector('input').value='Первый телефон';
+    form().requestSubmit(); await tick();
+    const qr=root.querySelector('dialog img');
+    check(qr?.alt==='QR 1 из 1','QR appears on successful creation');
+    check([...root.querySelectorAll('dialog .as-actions button')].map(b=>b.textContent).join('|')==='Скопировать ссылку|Скачать .conf','only two export buttons');
+    click('Скопировать ссылку'); await tick();
+    check(copied[0]==='vpn://test-only' && !root.querySelector('dialog textarea'),'link copied');
+    clipboardBlocked=true; click('Скопировать ссылку'); await tick(); clipboardBlocked=false;
+    check(root.querySelector('dialog textarea').value==='vpn://test-only','manual copy fallback');
+    click('Скачать .conf'); await tick();
+    check(saved[0]==='awg-demo.conf' && root.querySelector('dialog img')===qr,'file can be downloaded beside the QR');
+    click('Закрыть'); await tick();
+    click('Первый телефон'); click('Отозвать доступ'); await tick();
+    check(!root.querySelector('tbody tr'),'removed peer');
+    click('Выключить сервер'); await tick();
+    check(root.querySelector('.as-status').textContent.includes('Выключен'),'server disabled');
+    check(calls.join(',')==='configure,add,qr,vpn,vpn,conf,qr,revoke,configure','action sequence');
+    stop();
+    const settings=document.createElement('section');
+    root.append(settings);
+    let open;
+    let nativeEvents;
+    state.primary='1';
+    state.peers=[
+      {id:'a',name:'Desktop',ip:'10.0.0.7',native:{mode:'vpn',mac:'02:00:00:00:01:07',address:'172.30.240.7',exit_status:'selected',exit_name:'VPN Nord'}},
+      {id:'b',name:'Laptop',ip:'10.0.0.8',native:{mode:'unifi',mac:'02:00:00:00:01:08',address:'172.30.240.8'}},
+      {id:'c',name:'Old',ip:'10.0.0.9'}
+    ];
+    const detach=mountAmneziaServer(root,request,{onEvents:entries=>{nativeEvents=entries},onToolbar:(configured,configure)=>{
+      check(configured===true,'native toolbar state');
+      open=configure;
+    }});
+    await tick();
+    check(!root.querySelector('.as-shell > header'),'duplicate native toolbar');
+    check(nativeEvents?.length===2 && !root.querySelector('.as-tabs'),'native journal receives the same events');
+    const labels=Array.from(root.querySelectorAll('tbody tr'),r=>r.cells[0].textContent);
+    check(labels.includes('DesktopVPN Nord')&&labels.includes('LaptopПо правилам UniFi')&&labels.includes('OldОбщий VPN · Основной'),'per-device route labels '+labels);
+    state.peers=[];
+    open(); check(root.querySelector('dialog').open,'native toolbar action');
+    detach();
+    check(settings.parentNode===root,'server cleanup removed sibling settings');
+    verifyTraffic(check);
+    await verifyPresenceAndFrames(root, check, click);
+    result.textContent='PASS';
+  } catch (error) { result.textContent='FAIL '+error.stack+'; calls='+calls.join(',')+'; dialog='+root.querySelector('dialog')?.textContent; }
+  finally { stop(); }
+})();
+
+function verifyTraffic(check) {
+  const peer=(id,received,sent)=>({id,received,sent});
+  const sample=(last,t,peers,running=true)=>measureServerTraffic(last,{enabled:true,running,peers},t);
+  const start=sample(null,1000,[peer('a',1000,2000),peer('b',600,400)]);
+  check(start.received===1600 && start.sent===2400 && start.received_bps===null,'first total without an invented rate');
+  const next=sample(start,6000,[peer('b',680,600),peer('a',1020,2200)]);
+  check(next.received===1700 && next.sent===2800 && next.received_bps===160 && next.sent_bps===640,'two-peer throughput uses elapsed seconds and bits');
+  const changed=sample(next,11000,[peer('c',50000,50000),peer('b',900,650)]);
+  check(changed.received_bps===null,'adding or removing a peer must not create a spike');
+  const reset=sample(changed,16000,[peer('c',0,0),peer('b',920,700)]);
+  check(reset.sent_bps===null && reset.received===920,'counter reset starts a new baseline');
+  const back=sample(reset,21000,[peer('c',50,100),peer('b',970,700)]);
+  check(back.received_bps===160 && back.sent_bps===160,'rates resume after reset');
+  check(sample(back,41000,[peer('c',5000,100),peer('b',970,700)]).received_bps===null,'stale sample not interpolated');
+  check(sample(back,21001,[peer('c',5000,100),peer('b',970,700)]).received_bps===null,'immediate refresh does not create a spike');
+  check(sample(back,26000,[peer('a',null,0)]).received===null,'missing counters are unknown');
+  check(sample(back,26000,[],false).received===null,'disabled servers have no measurements');
+  const empty=sample(null,1000,[]);
+  check(sample(empty,6000,[]).received_bps===0,'live empty server measures zero');
+  const history=[];
+  remoteThroughput('server',history,10,next);
+  remoteThroughput('server',history,15,back);
+  const plot=remoteThroughput('server',history,35,back);
+  check(history.length===4 && history[2].rx===null && plot.querySelectorAll('path[stroke]').length===4,'chart breaks the trace across a gap');
+  remoteThroughput('server',history,105,back);
+  check(history.every(point=>point.t>=45),'bounded one-minute window');
+}
+
+async function verifyPresenceAndFrames(root, check, click) {
+  const now=1700000000, wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  const peer=(id,handshake,received=0)=>({id,name:id,ip:'10.0.0.2',handshake,received,sent:0});
+  const state={configured:true,enabled:true,running:true,active_exit:'',observed_at:now,
+    endpoint:'vpn.example.org',port:51830,connections:[],peers:[
+      peer('phone',now-180),peer('laptop',now-181),peer('new',0),peer('no-stats',0,null),peer('clock',now+10)]};
+  const frames=[0,1,2].map(n=>'data:image/svg+xml,'+encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect x="'+n+'" width="1" height="1"/></svg>'));
+  let count=2, failed=false, completeExport=null, delayed=false, qrRequests=0;
+  const request=async (action,data)=>{
+    if(action==='state'){if(failed) throw Error('temporary error');return structuredClone(state);}
+    check(action==='export' && ['phone','laptop'].includes(data.id),'unexpected peer operation');
+    if(data.format==='vpn') return {text:'vpn://test-only'};
+    check(data.format==='qr','unexpected export format');
+    qrRequests++;
+    const images=frames.slice(0,count);
+    if(delayed) await new Promise(resolve=>{completeExport=resolve});
+    return {images};
+  };
+  const stop=mountAmneziaServer(root,request);
+  const states=()=>[...root.querySelectorAll('.as-peer-state')].map(e=>e.dataset.state).join(' ');
+  const img=()=>root.querySelector('.as-export img');
+  const open=async(name='phone')=>{click(name);await wait(0);};
+  const close=async()=>{click('Закрыть');await wait(0);};
+  try {
+    await wait(0);
+    check(states()==='online offline offline unknown unknown','separate statuses with no upstream exit');
+    const active=root.querySelector('.as-peer-state');
+    check(active.textContent==='В сети' && getComputedStyle(active,'::before').width==='6px','visible status dot');
+    state.peers[0].handshake=now-181;state.peers[1].handshake=now;
+    await wait(5100);check(states().startsWith('offline online '),'live peer transitions');
+    failed=true;
+    await wait(5100);check(states()==='unknown unknown unknown unknown unknown','lost state cannot stay green');
+    failed=false;state.running=false;
+    await wait(5100);check(states()==='offline offline offline offline offline','stopped server');
+    state.running=true;
+
+    await open();
+    const first=img();
+    check(root.querySelectorAll('.as-export img').length===1 && first.src===frames[0],'single image for a multipart export');
+    await wait(1700);check(first.src===frames[0],'first frame left early');
+    await wait(400);check(img()===first && first.src===frames[1],'second frame at two seconds');
+    await wait(2000);check(first.src===frames[0],'frame cycle wraps');
+    click('Скопировать ссылку');await wait(2100);
+    check(img()===first && first.src===frames[1] && qrRequests===1,'copy and polling keep the same QR cycling');
+    await close();count=1;await open();
+    const single=img();
+    await wait(2100);check(img()===single && single.src===frames[0] && !root.querySelector('.as-qr-caption'),'static single QR');
+    await close();count=3;await open();
+    const triple=img();
+    await wait(4100);check(triple.src===frames[2],'third frame');
+    click('Закрыть');await wait(2100);check(!img() && triple.src===frames[2],'closing stops frames');
+    delayed=true;await open();
+    click('Скопировать ссылку');await wait(0);
+    check(root.querySelector('dialog [role=status]').textContent.includes('скопирована'),'copy available while QR is loading');
+    await close();delayed=false;count=1;await open('laptop');
+    completeExport();await wait(0);
+    check(img()?.alt==='QR 1 из 1' && !root.querySelector('.as-qr-caption'),'late export cannot replace another device QR');
+    await close();count=0;await open();
+    check(!img() && root.querySelector('.as-export .as-error'),'empty QR reports a recoverable error');
+    click('Скопировать ссылку');await wait(0);
+    check(root.querySelector('dialog [role=status]').textContent.includes('скопирована'),'link works if QR generation fails');
+    await close();count=2;await open();
+    const removed=img();stop();await wait(2100);
+    check(removed.src===frames[0] && !root.querySelector('.as-shell'),'unmount stops frames');
+  } finally { stop(); }
+}
+</script>
