@@ -1,0 +1,94 @@
+{
+  "network": [
+    {
+      "version": "10.6.101",
+      "files": [
+        {
+          "target": "/usr/lib/unifi/webapps/ROOT/app-unifi/react/js/94924.70c7742fc8b69f7ab986.js",
+          "source": "frontend.js",
+          "allowed": [
+            "a4dabcd2026609c957728b609fb286a8da3317618425afab6d272ff4df59e0d1",
+            "809714c440e8e8d90601b4606be58d9b5824df1c97c6d7cc007776982b8feda0",
+            "9d879c8ec4fd3d2c1a41bd5fc59af6b07697bb11542dea7220cd6b20189c7ab6",
+            "cc6899b9e5b38bfad893c87b1fbd01ea7788904418d7d5b4eb55f283a7b06eb3"
+          ],
+          "original": "a4dabcd2026609c957728b609fb286a8da3317618425afab6d272ff4df59e0d1"
+        },
+        {
+          "target": "/usr/lib/unifi/webapps/ROOT/app-unifi/react/js/settings.c9b2a0ee0544312b21d4.js",
+          "source": "settings.js",
+          "allowed": [
+            "853ea1ef0976cdc0f0c6cfe41a84ca7264d3b4455ee8cf308f367bc0e567d521",
+            "7dad476ec39ea1db7be557e9f5b6c375114d7b2de3aa5d43d7456b51515164ca",
+            "89ec41ba684665f67585baac04fb0dcd045618b5f6a43aff63a9f2efc8b167d4",
+            "9504139acc8d89f34040e7768a25b46152317e9d332edb8bc16609d415ce121c",
+            "616fec53cafd886399eb60724e7caf7a01cd296f59bfd2ac45404c82cdaec296"
+          ],
+          "original": "853ea1ef0976cdc0f0c6cfe41a84ca7264d3b4455ee8cf308f367bc0e567d521"
+        }
+      ]
+    },
+    {
+      "version": "10.6.109",
+      "files": [
+        {
+          "target": "/usr/lib/unifi/webapps/ROOT/app-unifi/react/js/94924.415d1af04809793b65e6.js",
+          "source": "frontend.js",
+          "allowed": [
+            "3647e8aa92870e9ea12beeb751805a4e1fcab3946f45917e5d644df18a51c8aa",
+            "d959bb0fc93b1bb53c2dc66e3186741067e58f737a58bdc94100ea378d75bad7"
+          ],
+          "original": "3647e8aa92870e9ea12beeb751805a4e1fcab3946f45917e5d644df18a51c8aa"
+        },
+        {
+          "target": "/usr/lib/unifi/webapps/ROOT/app-unifi/react/js/settings.3ed975ba8d8cb232fbc4.js",
+          "source": "settings.js",
+          "allowed": [
+            "882306521ee0cd21cff4deca76fbcf49cecf618f004fb30ac32ae77944357d65",
+            "bb237dd8325b4b9faee7579a208e00196a1f37672d31a5a453e6981c0eae1fbd",
+            "cf96cb627d577e55037d4846d5e4d1794fffb0abd7c68ca001c23dfb79d618f8",
+            "5ac23d197b443f913a75bd49f93f9633c3e2fb6f599bbe0c8758ed8a2f84f464",
+            "7e5c434ed64a6b9b7604bd5626d89c5e559eaa4ceb6f72167515ce70a0440391",
+            "2eb936d9cc460234ade99ca389ebb980f4351fd64e4e0f263192ff83a66d7a17",
+            "5febaeb1fb9452bf49930200b714ca3cd3b2e675daf734fa55bf457481994c78",
+            "03f864b01fc5e5e27c83a12aeb667a255d64e11bc82b30fa3eb534e8d35a3ca2",
+            "2f2898beb6399e4c2264edc49d539f2160c9854dbed4568f88c122839ce44148",
+            "0405db06b0fa1e22c37ff71c7e1a68a1a684f107c8a1b715d47198be7784f6ca",
+            "dbf4e153f286d2a8ee8760557207e4c90830c42a7b928246121e730477e208bc",
+            "e85d63317c2e5e0c0f5a90b19c32cb18e1c879f0b97341c330aefbfe1f7a2cf2",
+            "64f5cd94bdb08622b7eedd0f1ae9d3c68e28baa7af349a8034994a38263deab1",
+            "6806b7d20be35535d14c0da8b163ef527d0321fb57621be37708f17d65ba0a36"
+          ],
+          "original": "882306521ee0cd21cff4deca76fbcf49cecf618f004fb30ac32ae77944357d65"
+        }
+      ]
+    }
+  ],
+  "portal": [
+    {
+      "target": "/usr/share/unifi-core/app/node_modules/@ubnt/unifi-portal/dist/local/index.html",
+      "source": "portal-index.html",
+      "allowed": [
+        "da17cdbaa7b06aa504710bd29763cec94c79ccc439d003bb7ef7e5269866fe81",
+        "9761f4e4f436c27c077a3f51ba9871b18f61efe038cc10012fa3f4669b3613e1"
+      ],
+      "original": "da17cdbaa7b06aa504710bd29763cec94c79ccc439d003bb7ef7e5269866fe81"
+    },
+    {
+      "target": "/usr/share/unifi-core/app/node_modules/@ubnt/unifi-portal/dist/local/index.html",
+      "source": "portal-index.html",
+      "allowed": [
+        "d6dc1660db16aeeb85af0c623d9d16ef8a1853e479e9c231b22117e00170d3dd",
+        "ae108c8550e35191514c0a6a1072efaf431e939ae5969e1a70b100ad396f17ab"
+      ],
+      "original": "d6dc1660db16aeeb85af0c623d9d16ef8a1853e479e9c231b22117e00170d3dd"
+    }
+  ],
+  "portal_templates": [
+    {
+      "target": "/usr/share/unifi-core/app/node_modules/@ubnt/unifi-portal/dist/local/index.html",
+      "source": "portal-index.html",
+      "sha256": "1b8a7699f2e564bf0da90af917ac78d4c61e6b707a1ec9eb918f2d2759fcae4f"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+[Unit]
+Description=Recover AmneziaWG components after UniFi updates
+Wants=network-online.target
+After=network-online.target unifi-core.service unifi.service nginx.service
+RequiresMountsFor=/data
+ConditionPathExists=/data/awg-native/recovery/enabled
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /data/awg-native/recovery/boot.sh --automatic
+TimeoutStartSec=120
+UMask=0077
+[Install]
+WantedBy=multi-user.target
