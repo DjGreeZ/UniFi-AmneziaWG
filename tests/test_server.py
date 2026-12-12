@@ -40,6 +40,7 @@ class IngressTests(unittest.TestCase):
         self.rt.pid.return_value = None
         self.rt.suggested_endpoint.return_value = ''
         self.rt.lan_error = ''
+        self.rt.devices.network_error = ''
         self.ingress = Ingress(path/'server', self.rt, {'1':self.c}, save, validate_name)
         self.form = dict(enabled=True, port=51830, endpoint='vpn.example.org', primary='1')
 
@@ -50,6 +51,47 @@ class IngressTests(unittest.TestCase):
         self.rt.run.assert_not_called()
         self.rt.firewall.assert_not_called()
         self.rt.activate.assert_not_called()
+
+    def test_removed_vlan_still_allows_common_but_no_silent_fallback(self):
+        self.ingress.configure(self.form)
+        ing=self.ingress
+        info=dict(id='a'*24,vlan=3900,ip_subnet='172.30.240.1/24',name='AWG Server')
+        ing.commit({**ing.config,'native':info})
+        api=Mock()
+        api.networks.return_value=[{'_id':'b'*24,'name':'LAN'}]
+        for mode in ('unifi','vpn',None,'other'):
+            with self.assertRaises(ValueError):
+                ing.command('add',{'name':'one','mode':mode},api)
+        self.assertFalse(ing.config['peers'])
+        api.request.assert_not_called()
+        ident=ing.command('add',{'name':'one','mode':'common'},api)['id']
+        self.assertNotIn('native',ing.config['peers'][ident])
+        self.assertEqual(ing.command('offer',{},api),{k:v for k,v in info.items() if k!='id'})
+        api.networks.return_value.append({'_id':info['id']})
+        with self.assertRaises(ValueError):
+            ing.command('offer',{},api)
+        api.request.assert_not_called()
+        api.networks.return_value.pop()
+        offer=ing.command('offer',{},api)
+        new_id='c'*24
+        def create(path,method,payload):
+            api.networks.return_value.append(dict(payload,_id=new_id))
+            return [{'_id':new_id}]
+        api.request.side_effect=create
+        ing.command('integrate',dict(confirm=True,offer=offer),api)
+        self.assertEqual(ing.config['native']['id'],new_id)
+        self.assertEqual(json.loads(ing.store.read_text()),ing.config)
+        self.assertNotIn('native',ing.config['peers'][ident])
+        with self.assertRaises(ValueError):
+            ing.command('integrate',dict(confirm=True,offer=offer),api)
+        api.request.assert_called_once()
+
+    def test_no_objects_mode_without_network(self):
+        self.ingress.configure(self.form)
+        for mode in ('vpn','unifi'):
+            with self.assertRaises(ValueError):
+                self.ingress.command('add',{'name':'phone','mode':mode},Mock())
+        self.assertFalse(self.ingress.config['peers'])
 
     def test_journal_tracks_committed_edits_and_survives_server_deletion(self):
         manager = self.ingress

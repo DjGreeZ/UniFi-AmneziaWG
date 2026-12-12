@@ -42,6 +42,16 @@ def main():
                 return ''
             return original(*args, **kwargs)
         s.run = verify
+    if os.environ.get('AWG_TEST_NO_RAW') == '1':
+        # Reproduce the UDM kernel without CONFIG_IP_NF_RAW in our lab.
+        original_ns = s.ns
+        def no_raw(*args, **kwargs):
+            if args[:5] == ('iptables', '-w', '5', '-t', 'raw'):
+                if kwargs.get('check', True):
+                    raise RuntimeError('raw table unavailable')
+                return ''
+            return original_ns(*args, **kwargs)
+        s.ns = no_raw
     package = Path(s.__file__).parent
     temp = tempfile.TemporaryDirectory(prefix='awg040-server-test-')
     s.ROOT = Path(temp.name)
@@ -287,7 +297,19 @@ with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
         inn('phones','ip','addr','add','198.19.0.99/32','dev','lo')
         inn('phones','ip','route','add','172.30.240.0/24','via','198.18.11.1')
         start(['ip','netns','exec','phones','python3','-c',responder,'direct'])
-        start(['python3','-c',responder.split('HTTPServer((')[0]+'threading.Event().wait()','gateway9','172.30.240.1'])
+        gateway_dns=responder.split('HTTPServer((')[0]+'threading.Event().wait()'
+        start(['python3','-c',gateway_dns,'gateway9','172.30.240.1'])
+        # The UDM applies DNS REDIRECT before reaching INPUT for a PBR client.
+        start(['python3','-c',gateway_dns.replace('address,53','address,20178'),'policy8','172.30.240.1'])
+        start(['python3','-c',"""import socket
+s=socket.socket()
+s.bind(('172.30.240.1',20178))
+s.listen(4)
+while True:
+ c,_=s.accept()
+ c.sendall(b'dns')
+ c.close()
+"""])
         s.run('ip','link','add','wgclt9','type','wireguard')
         raw='\n'.join(line for line in a.client_config().splitlines() if not line.startswith(('Address','DNS','MTU')))+'\n'
         s.run('wg','setconf','wgclt9','/dev/stdin',input=raw)
@@ -300,15 +322,72 @@ with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
         b.healthy=True
         reconcile()
         ingress.commit(candidate)
+        table = ingress.runtime.devices.multicast_table
+        if os.environ.get('AWG_TEST_NO_RAW') == '1':
+            assert table == 'mangle'
+        def multicast_guards():
+            return [rule for rule in s.ns('iptables','-t',table,'-S','PREROUTING').splitlines()
+                    if server_native.TAG in rule and '224.0.0.0/4' in rule and '-j DROP' in rule]
+        assert len(multicast_guards()) == 2, table
+        print('Isolated peer multicast filtering via',table,flush=True)
         assert not ping('phone1','198.18.30.2') and not ping('phone2','198.18.31.2'), 'VLAN isolation takes precedence over LAN access'
         assert not discover('phone1'), 'isolated peers may not browse LAN services'
         web('phone1','direct');web('phone2','exit1');dns('phone1','gateway9');dns('phone2','exit1')
+        pid_before=ingress.runtime.pid()
+        s.run('ip','link','set','awgnh2','nomaster')
+        s.run('ip','link','set','br3900','address','02:aa:ef:01:02:09')
+        reconcile()
+        assert ingress.runtime.pid()==pid_before
+        for iface in ('awgni2','awgni3'):
+            assert '02:aa:ef:01:02:09' in s.ns('ip','neigh','show','dev',iface,'nud','permanent')
+        web('phone1','direct');web('phone2','exit1')
+        # The controller can apply an all-traffic VPN policy after peer creation.
+        unifi_rule=rule[:]
+        unifi_rule[5]=candidate['peers'][devices[0]]['native']['address']+'/32'
+        s.run('ip','rule','add',*unifi_rule)
+        redirect=['-i','br3900','-s',unifi_rule[5],'-d','172.30.240.1','--dport','53',
+                  '-j','REDIRECT','--to-ports','20178']
+        for protocol in ('udp','tcp'):
+            s.run('iptables','-t','nat','-I','PREROUTING','-p',protocol,*redirect)
+        web('phone1','exit1');dns('phone1','policy8');dns('phone2','exit1')
+        def tcp_test(addr,port):
+            code="import socket,sys; s=socket.create_connection((sys.argv[1],int(sys.argv[2])),1); assert s.recv(3)==b'dns'"
+            return subprocess.run(['ip','netns','exec','phone1','python3','-c',code,addr,str(port)],
+                                  capture_output=True,timeout=4).returncode==0
+        assert tcp_test(resolvers['phone1'][0],53), 'redirected TCP DNS must work'
+        assert not tcp_test('172.30.240.1',20178), 'do not open the internal resolver directly'
+        for protocol in ('udp','tcp'):
+            s.run('iptables','-t','nat','-D','PREROUTING','-p',protocol,*redirect)
+        s.run('ip','rule','del',*unifi_rule)
+        dns('phone1','gateway9')
+        print('UniFi DNS redirection, UDP and TCP, direct resolver isolation: OK',flush=True)
         a.healthy=False;reconcile();web('phone2','exit2');web('phone1','direct')
         b.healthy=False;reconcile();web('phone2',None);web('phone1','direct')
         a.healthy=b.healthy=True;a.successes=3;reconcile();web('phone2','exit1')
         s.run('ip','rule','del',*rule)
         web('phone2',None);web('phone1','direct')
+        mixed=copy.deepcopy(candidate)
+        mixed['peers'][devices[0]].pop('native')
+        ingress.commit(mixed)
+        s.run('ip','link','del','br3900')
+        reconcile()
+        assert ingress.runtime.devices.network_error
+        assert ingress.runtime.devices.offline=={mixed['peers'][devices[1]]['ip']}
+        assert len(s.run(s.AWG,'show','awgsrv0','peers').splitlines())==2
+        web('phone1','exit1');web('phone2',None)
+        s.run('ip','link','add','br3900','type','bridge')
+        s.run('ip','addr','add','172.30.240.1/24','dev','br3900')
+        s.run('ip','link','set','br3900','up')
+        ingress.runtime.last_check=0
+        reconcile()
+        assert not ingress.runtime.devices.network_error and not ingress.runtime.devices.offline
+        assert len(s.run(s.AWG,'show','awgsrv0','peers').splitlines())==2
+        web('phone1','exit1');web('phone2',None)
+        s.run('ip','rule','add',*rule)
+        web('phone2','exit1')
+        s.run('ip','rule','del',*rule)
         ingress.commit(old)
+        assert not multicast_guards(), 'isolated peer rules left behind'
         assert not s.run('ip','neigh','show','dev','br3900','nud','permanent')
         s.run('ip','link','del','wgclt9')
         s.run('ip','link','del','br3900')

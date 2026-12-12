@@ -156,6 +156,30 @@ class ValidationTests(unittest.TestCase):
                 access.validate({**form, **changes}, old, owner)
         self.assertFalse(access.validate({'enabled': False}, value, owner)['enabled'])
 
+    def test_migration_requires_exact_bridge_and_unique_legacy_to_uuid(self):
+        client = panel_common.UniFi({'id': 'test', 'role': 'owner'})
+        old = '1'*24
+        uuid = '11111111-2222-4333-8444-555555555555'
+        cfg = '[Interface]\nPrivateKey = synthetic\n[Peer]\nPublicKey = synthetic\n'
+        c = dict(id='1', network_id=old)
+        row = dict(_id=uuid, purpose='vpn-client', vpn_type='wireguard-client',
+                   wireguard_client_configuration_filename='amneziawg-1.conf',
+                   wireguard_client_configuration_file=cfg.replace('\n','\r\n'))
+        with patch.object(panel_common, 'native', return_value={'config':cfg}) as call:
+            self.assertIs(client.profile(c,[row],local_config=lambda:cfg),row)
+            call.assert_not_called()
+            self.assertIs(client.profile(c,[row]),row)
+            call.assert_called_once_with('profile',{'id':'1'})
+            for other in (None, '', '****', cfg+'Endpoint = different', cfg.replace('synthetic','foreign')):
+                with self.assertRaises(ValueError):
+                    client.profile(c,[dict(row,wireguard_client_configuration_file=other)])
+            for previous, new in ((old, '2'*24),(uuid, '2'*24),(uuid, uuid.replace('1','2')),('bad',uuid)):
+                with self.assertRaises(ValueError):
+                    client.profile(dict(c,network_id=previous),[dict(row,_id=new)])
+            with self.assertRaises(ValueError):
+                client.profile(c,[row,row])
+            self.assertEqual(c['network_id'],old)
+
     def test_never_operates_on_unrelated_native_profile(self):
         client = panel_common.UniFi({'id': 'test', 'role': 'owner'})
         c = {'id': '1', 'network_id': 'real'}
