@@ -252,7 +252,7 @@ with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
         web('phone1','exit1')
         print('LAN and VLAN, native firewall, optional Bonjour via two AWG peers, no WAN fallback, cleanup: OK',flush=True)
         with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as occupied:
-            occupied.bind(('0.0.0.0',0))
+            occupied.bind(('127.0.0.1',0))
             pid=ingress.runtime.pid()
             try: ingress.configure({**cfg,'port':occupied.getsockname()[1]})
             except ValueError: pass

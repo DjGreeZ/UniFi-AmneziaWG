@@ -127,6 +127,25 @@ class Stable(TestCase):
 
 
 class Probe(TestCase):
+    def test_hostname_lengths_and_allowed_ips_lines(self):
+        self.assertEqual(health.endpoint('a-b.exAmple'), 'https://a-b.example/')
+        for invalid in ['example..org','-a.example','a-.example','no-dot','a.'*126+'com',
+                        'a'*64+'.org','a.b','a.b3','a..b.org','a.abc_1.com']:
+            self.assertRaises(ValueError,health.endpoint,invalid)
+        for text in ['AllowedIPs='+' '*60000,'AllowedIPs=  '+chr(10)+'0.0.0.0/0',
+                     'NotAllowedIPs = 0.0.0.0/0']:
+            self.assertRaises(ValueError,health.validate_routes,text,health.DEFAULTS)
+        health.validate_routes('   AllowedIPs =  0.0.0.0/0 ',health.DEFAULTS)
+
+    def test_port_on_dedicated_interface(self):
+        from server_runtime import ServerRuntime
+        import io
+        runtime=Mock()
+        runtime.pid.return_value=None
+        table = 'sl local_address'+chr(10)+'1: 010200C0:CA6C 00000000:0000'+chr(10)
+        with patch.object(Path,'open',return_value=io.StringIO(table)):
+            self.assertRaisesRegex(ValueError, 'занят',ServerRuntime.check_port,runtime,51820)
+
     def test_validate(self):
         for invalid in ['127.0.0.1','https://user:pass@bad.example','192.0.2.15','http://example.org','https://foo.local/','https://good.com:999/','[::1]','https://localhost']:
             self.assertRaises(ValueError,health.endpoint,invalid)

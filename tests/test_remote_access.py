@@ -118,6 +118,31 @@ class PublicTests(unittest.TestCase):
 
 
 class ValidationTests(unittest.TestCase):
+    def test_only_persist_a_valid_verifier(self):
+        owner = {'id': 'native-admin', 'role': 'owner'}
+        form = {'enabled': True, 'port': 8449, 'allow_any': True}
+        record = access.password_hash('long enough test password')
+        old = {**form, 'password': {**record, 'unexpected': 'discard me'}}
+        self.assertEqual(access.validate(form, old, owner)['password'], record)
+        for bad in ['plain text', None, {'hash': 'missing salt'}, {**record, 'iterations': 0},
+                    {**record,'hash':'z'*64}, {**record, 'salt':'aa'}]:
+            with self.assertRaises(ValueError):
+                access.validate(form, {'password': bad}, owner)
+            disabled=access.validate({'enabled':False}, {'password':bad}, owner)
+            self.assertIsNone(disabled['password'])
+        with tempfile.TemporaryDirectory() as folder:
+            target=Path(folder)/'gateway.json'
+            access.write(target, json.dumps(access.validate(form, old, owner)))
+            self.assertEqual(target.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(list(target.parent.iterdir()),[target])
+            self.assertEqual(json.loads(target.read_text())['password'],record)
+
+    def test_tcp_listener_on_specific_address(self):
+        import io
+        line = 'sl local_address remote_address st\n1: 010200C0:2101 00000000:0000 0A\n'
+        with patch.object(Path, 'open', return_value=io.StringIO(line)):
+            self.assertRaisesRegex(ValueError, 'занят', access.check_tcp_port, 8449)
+
     def test_allowlist_password_and_port(self):
         old = {'password': None, 'enabled': False}
         owner = {'id': 'native-admin', 'role': 'owner'}
