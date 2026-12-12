@@ -299,33 +299,43 @@ class Ingress:
         if not self.config:
             raise ValueError('Сначала настройте сервер.')
         if action in ('offer','integrate'):
-            if api is None or self.config.get('native'):
+            if api is None:
                 raise ValueError('Настройка сети доступна только в локальной панели UniFi.')
             addresses = json.loads(self.runtime.run('ip','-j','-4','addr','show'))
             addresses += json.loads(self.runtime.ns('ip','-j','-4','addr','show'))
             if action == 'offer':
-                return devices.suggest(api.networks(), self.config, addresses)
+                return devices.proposal(api.networks(), self.config, addresses)
             if data.get('confirm') is not True:
                 raise ValueError('Подтвердите создание сети.')
             info = devices.make_network(api,self.config,addresses,data.get('offer'))
-            self.commit({**self.config,'native':info})
+            # The controller can take a while to materialize the bridge. Persist
+            # the confirmed ID now, and reconcile existing peers on the next tick.
+            updated={**self.config,'native':info}
+            self.save(self.store, json.dumps(updated, ensure_ascii=False))
+            self.config=updated
+            self.retry_after=0
             self.journal.add('Создана отдельная сеть AWG Server · VLAN '+str(info['vlan']))
             self.journal.flush()
             return info
         if action == 'add':
             name = self.validate_name(data.get('name'))
+            mode=data.get('mode', 'common' if not self.config.get('native') else None)
+            if mode not in ('common','unifi','vpn'):
+                raise ValueError('Выберите маршрут для устройства и повторите.')
+            if mode!='common':
+                if api is None or not self.config.get('native'):
+                    raise ValueError('Сначала подключите отдельную сеть AWG Server в локальной панели UniFi.')
+                devices.verify_network(self.config['native'],api.networks())
+                devices.isolated_bridge(self.runtime.run,self.config['native'])
             candidate = copy.deepcopy(self.config)
             ident = profiles.add_peer(candidate, name, self.runtime.run)
-            if candidate.get('native'):
-                if api is None:
-                    raise ValueError('Откройте настройки Server в UniFi.')
-                devices.isolated_bridge(self.runtime.run,candidate['native'])
-                peer=candidate['peers'][ident]
+            peer=candidate['peers'][ident]
+            if mode!='common':
                 peer['native']=devices.register(api,candidate,peer,data,self.connections)
             try:
                 self.commit(candidate)
             except Exception:
-                if candidate.get('native'):
+                if peer.get('native'):
                     devices.cleanup(api,peer['native'])
                 raise
             self.journal.add('Добавлено устройство', name)
@@ -401,4 +411,5 @@ class Ingress:
                 'primary': cfg['primary'] if self.primary(cfg) else '', 'active_exit': selected.active_exit if selected else '',
                 'connections': [{'id': c.id, 'name': c.meta['name'], 'enabled': c.enabled,
                                  'active_exit': c.active_exit if c.enabled else ''} for c in self.connections.values()],
-                'peers': equipment, 'events': list(self.journal.events), 'error': self.error or self.runtime.lan_error}
+                'peers': equipment, 'events': list(self.journal.events),
+                'error': self.error or self.runtime.lan_error or self.runtime.devices.network_error}

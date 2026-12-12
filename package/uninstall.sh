@@ -2,7 +2,7 @@
 set -eu
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 . "$HERE/console.sh"
-ui_init uninstall 0.4.1
+ui_init uninstall 0.4.2
 
 check_uninstall() {
  [ "$(id -u)" = 0 ] || { echo 'Выполните удаление по SSH на роутере от root.'; exit 1; }

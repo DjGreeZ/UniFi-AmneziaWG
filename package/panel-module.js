@@ -86,7 +86,7 @@ function PanelFooter({settings=false,busy=false}){
   const revision=React.useRef(0);
   const phases={queued:'Готовим обновление…',download:'Загружаем пакет…',check:'Проверяем совместимость…',install:'Обновляем панель…',restore:'Восстанавливаем предыдущую версию…'};
   const progress=phases[status?.job?.phase];
-  const changed=status?.current&&status.current!=='0.4.1';
+  const changed=status?.current&&status.current!=='0.4.2';
   const next=status?.available;
   React.useEffect(()=>{
     let alive=true, timer, failures=0;
@@ -121,7 +121,7 @@ function PanelFooter({settings=false,busy=false}){
       !settings&&action('Скрыть',()=>{hide(next);try{localStorage.setItem('awg-skipped',next)}catch{}})):null;
   const message=warning||status?.job?.message;
 
-  return h('footer',{className:'awg-footer'},h('span',null,'Тестовая версия 0.4.1 · IPv4'),
+  return h('footer',{className:'awg-footer'},h('span',null,'Тестовая версия 0.4.2 · IPv4'),
     h('div',{style:{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap'}},notice,
       settings&&status&&!progress&&!changed&&h('span',null,status.offline?'GitHub недоступен':status.checked?'Проверено '+new Date(status.checked*1000).toLocaleString():'Проверка раз в сутки'),
       settings&&status?.permitted&&!changed&&!progress&&action('Проверить обновления',()=>act(false)),

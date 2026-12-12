@@ -161,7 +161,15 @@ class ServerRuntime:
         target = (primary.id, primary.active_exit) if primary else None
         alive = self.pid()
         if alive and not force and self.signature and self.target == target and time.monotonic() - self.last_check < 15:
-            return
+            if self.devices.links:
+                # The controller can detach a port during provisioning. Avoid
+                # leaving the device offline until the next full reconciliation.
+                links = {x['ifname']:x for x in json.loads(self.run('ip','-j','link','show'))}
+                if all(links.get(v[0],{}).get('master')==v[2] and
+                       'UP' in links[v[0]].get('flags',[]) for v in self.devices.links.values()):
+                    return
+            else:
+                return
         text = engine_config(config)
         signature = hashlib.sha256(text.encode()).digest()
         # Keep new peers offline until their VLAN path and fail-closed rules exist.

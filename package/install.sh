@@ -3,7 +3,7 @@ set -eu
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 ROOT=/data/awg-native
 . "$HERE/console.sh"
-ui_init install 0.4.1
+ui_init install 0.4.2
 case "${1:-}" in
     ''|--check) ;;
     *) echo 'Допустим только параметр --check.'; exit 2 ;;

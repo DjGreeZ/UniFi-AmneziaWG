@@ -14,7 +14,7 @@ import time
 import recovery
 import release_source as releases
 
-CURRENT = '0.4.1'
+CURRENT = '0.4.2'
 ROOT = recovery.ROOT
 CACHE = ROOT / 'updates.json'
 JOB = Path('/run/awg-native-update.json')
