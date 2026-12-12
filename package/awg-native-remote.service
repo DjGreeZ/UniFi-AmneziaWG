@@ -1,0 +1,12 @@
+[Unit]
+Description=AmneziaWG isolated HTTPS panel
+After=awg-native-panel.service
+BindsTo=awg-native-panel.service
+[Service]
+Type=simple
+ExecStart=/usr/sbin/nginx -c /data/awg-native/remote/nginx.conf -g "daemon off;"
+KillSignal=SIGQUIT
+TimeoutStopSec=10
+Restart=on-failure
+RestartSec=5
+MemoryMax=64M

@@ -1,0 +1,33 @@
+#!/bin/sh
+# Generated from release_source.py and bootstrap.sh.in. No release pins in this file.
+set -eu
+install_latest() {
+    command -v python3 >/dev/null || { echo 'Требуется python3.' >&2; return 1; }
+    python3 -I - "$@" <<'PYTHON'
+@@RELEASE_SOURCE@@
+import os
+import subprocess
+import tempfile
+
+def main():
+    if sys.argv[1:] not in ([], ['--check']):
+        raise SystemExit('Допустим только параметр --check.')
+    if os.getuid() != 0:
+        raise SystemExit('Запустите установку по SSH на шлюзе от root.')
+    os.umask(0o077)
+    try:
+        with tempfile.TemporaryDirectory(prefix='awg-latest-') as work:
+            print('  AmneziaWG · Проверяем последний релиз…', flush=True)
+            release = latest()
+            print('  Загружаем v'+release['version']+' и проверяем SHA-256…', flush=True)
+            path = download(work, release)
+            raise SystemExit(subprocess.run(['/bin/sh',str(path),*sys.argv[1:]]).returncode)
+    except (OSError,ValueError,TypeError,KeyError,AttributeError) as error:
+        print('Не удалось получить проверенный пакет с GitHub.', str(error)[:160],file=sys.stderr)
+        raise SystemExit(1)
+
+import sys
+main()
+PYTHON
+}
+install_latest "$@"

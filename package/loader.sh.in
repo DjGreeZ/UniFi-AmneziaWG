@@ -1,0 +1,29 @@
+#!/bin/sh
+set -eu
+@@CONSOLE@@
+extract_payload() {
+ LINE=$(awk '/^__AWG_PAYLOAD__$/ {print NR+1;exit}' "$0")
+ tail -n +"$LINE" "$0" > "$1/payload.tar.gz"
+ printf '%s  %s\n' '@@PAYLOAD_SHA256@@' "$1/payload.tar.gz" | sha256sum -c -
+ tar -xzf "$1/payload.tar.gz" -C "$1"
+}
+if [ "${1-}" = --extract ]; then
+ [ $# -eq 2 ] || exit 1
+ AWG_EXTRACT_TEMP=$(mktemp -d /tmp/awg-native-extract.XXXXXX)
+ trap 'rm -rf "$AWG_EXTRACT_TEMP"' 0
+ trap 'exit 130' INT
+ trap 'exit 143' TERM
+ trap 'exit 129' HUP
+ extract_payload "$AWG_EXTRACT_TEMP" >/dev/null
+ mkdir -p "$2"
+ tar -xzf "$AWG_EXTRACT_TEMP/payload.tar.gz" -C "$2"
+ exit 0
+fi
+ui_init install @@VERSION@@
+AWG_UI_STEP='Подготовка пакета'
+AWG_UI_TEMP=$(mktemp -d /tmp/awg-native-install.XXXXXX)
+ui_capture extract_payload "$AWG_UI_TEMP"
+AWG_UI_HANDOFF=1
+sh "$AWG_UI_TEMP/install.sh" "$@"
+exit 0
+__AWG_PAYLOAD__

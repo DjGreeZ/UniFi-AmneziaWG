@@ -1,0 +1,8 @@
+[Unit]
+Description=Check AmneziaWG recovery after boot and updates
+[Timer]
+OnBootSec=90s
+OnUnitInactiveSec=60s
+Unit=awg-native-recover.service
+[Install]
+WantedBy=timers.target
