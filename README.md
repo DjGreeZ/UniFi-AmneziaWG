@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/banner.png" width="100%" alt="AmneziaWG для UniFi · Client и Server">
+  <img src="docs/assets/banner.png" width="100%" alt="AmneziaWG Client и Server для UniFi. На обложке UDM, UDR7, UDM Pro и UDM Pro Max">
 </p>
 
 <p align="center">
