@@ -1,2 +1,8 @@
 __pycache__/
 *.pyc
+.DS_Store
+*.pyo
+/package/dist/
+/AmneziaWG-UniFi-v*.run
+/AmneziaWG-UniFi-v*.sha256
+/AmneziaWG-UniFi-v*-source.tar.gz
