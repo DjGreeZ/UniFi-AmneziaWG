@@ -12,6 +12,10 @@ import server_native as devices
 
 class Stable(TestCase):
     def setUp(self):
+        # Pin this upgrade scenario independently of the installed release.
+        current=patch.object(updater,'CURRENT','0.4.1')
+        current.start()
+        self.addCleanup(current.stop)
         folder=tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root=Path(folder.name)
@@ -111,6 +115,10 @@ class Stable(TestCase):
     def test_older(self):
         with patch.object(updater,'CURRENT','0.5.0'):
             self.assertFalse(updater.check()['available'])
+    def test_same_version(self):
+        with patch.object(updater,'CURRENT','0.4.2'):
+            self.assertFalse(updater.check(True)['available'])
+            self.assertRaises(ValueError,updater.request,{'version':'0.4.2','confirm':True})
     def test_recover(self):
         with patch.object(updater,'ROOT',self.root),patch.object(updater,'backup',return_value='backup'), \
              patch.object(updater,'run',side_effect=[None,None,RuntimeError()]),patch.object(updater,'rollback') as undo:
@@ -166,6 +174,37 @@ class Probe(TestCase):
 
 
 class Controller(TestCase):
+    def test_missing_is_distinct_from_unknown_or_modified(self):
+        from panel_service import server_with_routes
+        info={'name':'AWG Server','id':'a'*24,'vlan':3900,'ip_subnet':'172.30.240.1/24'}
+        active=dict(info,_id=info['id'],purpose='corporate',enabled=True,vlan_enabled=True,
+                    network_isolation_enabled=True,dhcpd_enabled=False)
+        for rows,expected in (([], 'unknown'),([{}],'unknown'),([{'_id':'b'*24}],'missing'),
+                              ([active],'ready'),([dict(active,dhcpd_enabled=True)],'changed')):
+            result=server_with_routes(Mock(),dict(native=info,peers=[]),rows)
+            self.assertEqual(result['network_status'],expected)
+        api=Mock()
+        api.networks.side_effect=ValueError('offline')
+        self.assertEqual(server_with_routes(api,dict(native=info,peers=[]))['network_status'],'unknown')
+        with self.assertRaises(ValueError):
+            devices.proposal([{'_id':'b'*24,'vlan':3900}],{'native':info,'network':'10.9.0.0/24',
+                             'peers':{'1':{'native':{'mode':'vpn'}}}},[])
+
+    def test_reattach_only_our_detached_port(self):
+        mac='02:00:11:22:33:44'
+        host=dict(ifname='awgnh2',ifindex=11,link_index=12,ifalias=devices.TAG,flags=['UP'])
+        ns=Mock(return_value=json.dumps([dict(ifname='awgni2',ifindex=12,link_index=11,address=mac)]))
+        for change in (dict(master='br0'),dict(ifalias='other'),dict(link_index=19),{}):
+            run=Mock(return_value=json.dumps([dict(host,**change)]))
+            rt=devices.NativeDevices(run,ns,'awgm')
+            args=('awgnh2','awgni2','br3900',dict(mac=mac))
+            if change:
+                self.assertRaises(ValueError,rt.restore_port,*args)
+                self.assertEqual(run.call_count,1)
+            else:
+                rt.restore_port(*args)
+                run.assert_called_with('ip','link','set','awgnh2','master','br3900')
+
     def test_suggest(self):
         cfg={'network':'172.30.240.0/24'}
         test=devices.suggest([{'ip_subnet':'172.30.241.1/24','vlan':'3900'}],cfg,[{'ifname':'br3901'}])
@@ -203,6 +242,58 @@ class Controller(TestCase):
             api.policies.return_value=[]
             self.assertEqual(devices.cleanup(api,info),not remains)
             api.request.assert_any_call('/api/s/default/cmd/stamgr','POST',{'cmd':'forget-sta','macs':[mac]})
+
+class ServerFirewallTables(TestCase):
+    def runtime(self, available, stale=False):
+        def commands(*args,check=True):
+            if args[0]=='ip':
+                return '[]'
+            self.assertEqual(args[0],'iptables')
+            table=args[args.index('-t')+1]
+            if table not in available:
+                if check:
+                    raise RuntimeError('missing '+table)
+                return ''
+            if '-S' not in args:
+                return ''
+            listing='-P '+args[-1]+' ACCEPT\n'
+            if stale and table in ('raw','mangle'):
+                for tag in (devices.TAG+'-2','another-project'):
+                    listing+='-A PREROUTING -m comment --comment '+tag+' -j DROP\n'
+            return listing
+        return devices.NativeDevices(Mock(side_effect=commands),Mock(side_effect=commands),'awgm')
+
+    def test_multicast_guard_and_cleanup(self):
+        for tables,chosen in (({'raw','mangle'},'raw'),({'raw'},'raw'),({'mangle'},'mangle')):
+            with self.subTest(tables=tables):
+                rt=self.runtime(tables|{'filter','nat'},stale=True)
+                rt.apply({'peers':{}})
+                deleted=[c.args for c in rt.ns.call_args_list if '-D' in c.args]
+                self.assertEqual({a[4] for a in deleted},tables)
+                self.assertTrue(all(devices.TAG+'-2' in a for a in deleted))
+                self.assertEqual(len(deleted),len(tables))
+                self.assertEqual(rt.multicast_table,chosen)
+                rt.filter('192.0.2.2','awgni2','br3900','172.30.240.1',
+                          {'address':'172.30.240.2','mode':'vpn'})
+                guards=[c.args for c in rt.ns.call_args_list if '-I' in c.args and '224.0.0.0/4' in c.args]
+                self.assertEqual(len(guards),1)
+                self.assertEqual(guards[0][4:7],(chosen,'-I','PREROUTING'))
+                self.assertEqual(guards[0][-2:],('-j','DROP'))
+
+    def test_unavailable_tables_allow_regular_server_but_block_isolated_peer(self):
+        rt=self.runtime({'filter','nat'})
+        rt.apply({'peers':{'1':{'ip':'192.0.2.2'}}})
+        with self.assertRaisesRegex(ValueError,'raw и mangle'):
+            rt.apply({'peers':{'1':{'native':{'mode':'vpn'}}}})
+        self.assertFalse(rt.links)
+        rt.stop()
+
+    def test_required_firewall_errors_are_not_suppressed(self):
+        rt=self.runtime({'filter','mangle'})
+        with self.assertRaisesRegex(RuntimeError,'missing nat'):
+            rt.apply({'peers':{}})
+        self.assertFalse(rt.started)
+
 
 class ServerExits(TestCase):
     def setUp(self):

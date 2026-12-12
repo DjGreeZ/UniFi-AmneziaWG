@@ -1,4 +1,5 @@
 """Local-only calls; never expose a generic UniFi API proxy to the public listener."""
+import hmac
 import http.client
 import json
 import re
@@ -6,6 +7,7 @@ import secrets
 import socket
 import threading
 import time
+from compatibility import valid_network_id
 
 MUTATION = threading.Lock()
 
@@ -64,7 +66,7 @@ class UniFi:
     def policies(self):
         return self.request('/v2/api/site/default/trafficroutes')
 
-    def profile(self, connection, networks):
+    def profile(self, connection, networks, local_config=None):
         marker = 'amneziawg-' + connection['id'] + '.conf'
         matches = [n for n in networks if n.get('purpose') == 'vpn-client'
                    and n.get('vpn_type') == 'wireguard-client'
@@ -72,6 +74,22 @@ class UniFi:
         if len(matches) > 1:
             raise ValueError('Найдено несколько профилей UniFi для подключения. Исправьте их локально.')
         if matches and connection.get('network_id') not in ('', None, matches[0]['_id']):
+            # Network 11 migrates legacy ObjectIds to UUIDs. A file name or
+            # display name alone cannot establish ownership after migration.
+            old, new = connection['network_id'], matches[0]['_id']
+            actual = matches[0].get('wireguard_client_configuration_file')
+            migration = (valid_network_id(old) and len(old) == 24 and
+                         valid_network_id(new) and len(new) == 36 and
+                         connection['id'] in ('1','2','3','4') and
+                         isinstance(actual, str) and 0 < len(actual) <= 4096)
+            if migration:
+                # The Server caller already holds the native mutation lock.
+                # It must read the local bridge directly, never via its socket.
+                expected = (local_config() if local_config else
+                            native('profile', {'id':connection['id']})['config'])
+                if expected and hmac.compare_digest(actual.replace('\r\n','\n').strip().encode(),
+                                                    expected.strip().encode()):
+                    return matches[0]
             raise ValueError('Привязка профиля UniFi изменилась. Проверьте её локально.')
         return matches[0] if matches else None
 
@@ -135,7 +153,7 @@ class UniFi:
             else:
                 self.request('/api/s/default/rest/networkconf/' + record['_id'], 'PUT',
                              {'_id': record['_id'], 'name': name, 'enabled': enabled})
-                if prepared or not current.get('network_id'):
+                if prepared or current.get('network_id') != record['_id']:
                     native('attach', {'id': ident, 'network_id': record['_id']})
             native('settings', {'id': ident, 'name': name, 'backup': backup, 'auto_return': auto, 'enabled': enabled})
             return {'ok': True, 'id': ident}

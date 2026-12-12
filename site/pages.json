@@ -1,6 +1,6 @@
 {
   "base_url": "https://djgreez.github.io/UniFi-AmneziaWG/",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "awg_config_version": "3.1",
   "release_date": "2026-12-12",
   "updated": "2026-12-12",
@@ -26,14 +26,14 @@
         "title": "Как установить Amnezia на UniFi — инструкция AmneziaWG",
         "heading": "Установка AmneziaWG\nна роутер UniFi.",
         "description": "Команда установки AmneziaWG для UniFi, проверенные модели и версии, настройка Client и Server, обновление и удаление.",
-        "lead": "Как установить 0.4.1 по SSH, подключить шлюз к VPN и выдать профиль удалённому устройству.",
+        "lead": "Как установить 0.4.2 по SSH, подключить шлюз к VPN и выдать профиль удалённому устройству.",
         "label": "Установка"
       },
       "en": {
         "title": "How to install Amnezia on UniFi — AmneziaWG setup guide",
         "heading": "Install AmneziaWG\non your UniFi gateway.",
         "description": "Install AmneziaWG for UniFi. See the tested gateways and versions, SSH command, Client and Server setup, upgrade and removal instructions.",
-        "lead": "Install 0.4.1 over SSH, connect the gateway to a VPN and issue a profile for a remote device.",
+        "lead": "Install 0.4.2 over SSH, connect the gateway to a VPN and issue a profile for a remote device.",
         "label": "Installation"
       }
     },
@@ -73,14 +73,14 @@
       "ru": {
         "title": "UniFi-AmneziaWG — автор, исходники и цитирование",
         "heading": "Сослаться на проект.",
-        "description": "Автор UniFi-AmneziaWG Roman Tselischev (DjGreeZ), версия 0.4.1, дата релиза, исходный код и постоянная ссылка для цитирования.",
+        "description": "Автор UniFi-AmneziaWG Roman Tselischev (DjGreeZ), версия 0.4.2, дата релиза, исходный код и постоянная ссылка для цитирования.",
         "lead": "Постоянные ссылки и сведения о версии для статей, инструкций и технических обзоров.",
         "label": "О проекте"
       },
       "en": {
         "title": "UniFi-AmneziaWG — author, source code and citation",
         "heading": "Reference the project.",
-        "description": "UniFi-AmneziaWG by Roman Tselischev (DjGreeZ): version 0.4.1, release date, source code and permanent citation links.",
+        "description": "UniFi-AmneziaWG by Roman Tselischev (DjGreeZ): version 0.4.2, release date, source code and permanent citation links.",
         "lead": "Version information and permanent links for articles, tutorials and technical reviews.",
         "label": "About & citation"
       }
@@ -88,10 +88,16 @@
   },
   "tested_gateways": [
     [
+      "UDM",
+      "6.0.19",
+      "11.1.61",
+      "Client + Server 0.4.2"
+    ],
+    [
       "UDR7",
       "6.0.19",
       "11.1.61",
-      "Client + Server"
+      "Client + Server 0.4.1"
     ],
     [
       "UDM Pro Max",

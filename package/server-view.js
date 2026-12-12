@@ -188,20 +188,29 @@ function mountAmneziaServer(root, request, options = {}) {
   }
   function offerNetwork(reopen) {
     perform('offer',{},offer=>{
-      const body=dialog('Подключить устройства к UniFi');
+      const body=dialog(state.native?'Восстановить сеть AWG Server':'Подключить устройства к UniFi');
       body.append(element('p','Создать отдельную сеть для новых устройств AmneziaWG Server?'),
         element('p',offer.name+' · VLAN '+offer.vlan+' · '+offer.ip_subnet,'as-identity'),
         element('p','DHCP выключен, изоляция сети включена. Выбирайте новые устройства в Objects. Текущие профили продолжат работать как раньше.','as-muted'),
         element('p','Проверьте, что этот VLAN свободен на ваших коммутаторах. Настройка экспериментальная.','as-muted'),
         button('Создать сеть и включить',()=>perform('integrate',{confirm:true,offer},info=>{
           state.native=info;
+          state.network_status='ready';
           setTimeout(()=>{if(alive&&inOpenDialog(body))reopen()},0);
         }),'as-primary'));
     })
   }
   function networkInfo(reopen){
     const section=element('section',undefined,'as-network');
-    if(state.native){
+    if(state.native && state.network_status==='missing'){
+      section.append(element('strong','Сеть AWG Server удалена'),
+        element('p','Общий VPN работает без VLAN. Для индивидуальных правил нужна отдельная сеть.','as-muted'));
+      if(options.onToolbar)section.append(button('Восстановить сеть',()=>offerNetwork(reopen),'awg-file'));
+      else section.append(element('p','Восстановите сеть в локальной панели UniFi.','as-muted'));
+    }else if(state.native && ['unknown','changed'].includes(state.network_status)){
+      section.append(element('strong',state.network_status==='changed'?'Настройки сети AWG Server изменились':'Не удалось проверить сеть AWG Server'),
+        element('p','Проверьте VLAN '+state.native.vlan+', адрес '+state.native.ip_subnet+', изоляцию и отключение DHCP в UniFi.','as-muted'));
+    }else if(state.native){
       section.append(element('strong','Устройства UniFi · VLAN '+state.native.vlan),
         element('p','Новые устройства изолированы от LAN и Bonjour. Настройте маршруты во вкладке «Политики» или в Objects.','as-muted'));
     }else if(options.onToolbar){
@@ -267,7 +276,7 @@ function mountAmneziaServer(root, request, options = {}) {
     if(state.configured)body.append(networkInfo(configure));
     body.append(form);
   }
-  function addDevice(initialName='') {
+  function addDevice(initialName='',initialMode='') {
     if (busy || !state?.configured) return;
     const body = dialog('Добавить устройство'), form = element('form');
     const name = element('input'); name.required = true; name.maxLength = 64; name.placeholder = 'Например, iPhone';
@@ -275,34 +284,46 @@ function mountAmneziaServer(root, request, options = {}) {
     name.value=typeof initialName==='string'?initialName:'';
     form.append(field('Имя устройства', name));
     const mode=element('select'),client=element('select'),hint=element('p','','as-muted');
-    if(state.native){
-      for(const [id,title] of [['vpn','Весь трафик через VPN'],['unifi','По правилам UniFi']]){
+    const integrated=state.native && !['missing','unknown','changed'].includes(state.network_status);
+    if(integrated){
+      for(const [id,title] of [['vpn','Весь трафик через VPN'],['unifi','По правилам UniFi'],['common','Общий VPN сервера']]){
         const opt=element('option',title);opt.value=id;mode.append(opt)
       }
+      if(initialMode)mode.value=initialMode;
       for(const c of state.connections){
         const opt=element('option',c.name+(c.id===state.primary?' · основной':'')+(c.enabled===false?' · выключено':''));
         opt.value=c.id;opt.disabled=c.enabled===false;client.append(opt)
       }
       if(state.primary)client.value=state.primary;
       const dest=field('Подключение AmneziaWG Client',client);
+      const detail=element('p','','as-muted');
       const update=()=>{
         const all=mode.value==='vpn';
         dest.hidden=!all;client.disabled=!all;
         submit.disabled=all&&(!client.value||client.selectedOptions[0]?.disabled);
+        detail.textContent=mode.value==='common'?'Действуют настройки доступа к LAN и Bonjour самого сервера.':
+          'Устройство получит отдельный адрес UniFi без доступа к LAN и Bonjour.'+(all?'':' DNS идёт через шлюз. Для правил по доменам выключите DNS over HTTPS.');
+        if(mode.value==='common'){
+          hint.textContent='Весь трафик через '+(state.connections.find(c=>c.id===state.primary)?.name||'основной VPN')+' и его резерв. Отдельное правило в Objects не создаётся.';
+          return;
+        }
         hint.textContent=all?'В Objects появится правило для всего трафика с Kill Switch. При сбое используется резерв выбранного подключения. Прямой выход на WAN закрыт.':
           'Правила задаёт роутер. Если подходящих правил нет, устройство сможет выйти в интернет напрямую.';
       };
       mode.onchange=client.onchange=update;
-      form.append(field('Маршрутизация',mode),dest,hint,element('p','Устройство получит отдельный адрес UniFi без доступа к LAN и Bonjour. В режиме UniFi запросы DNS идут через шлюз. Для правил по доменам выключите DNS over HTTPS.','as-muted'));
+      form.append(field('Маршрутизация',mode),dest,hint,detail);
       update();
-    }else form.append(networkInfo(()=>addDevice(name.value)));
+    }else{
+      form.append(element('p','Общий VPN сервера · '+(state.connections.find(c=>c.id===state.primary)?.name||'Основное подключение')),
+        element('p','Весь трафик идёт через основной VPN и его резерв. Действуют настройки доступа к LAN и Bonjour сервера.','as-muted'),
+        networkInfo(()=>addDevice(name.value,'vpn')));
+    }
     form.append(submit);
     form.onsubmit = e => {
       e.preventDefault();
       const peerName=name.value.trim();
-      const data={name:peerName};
-      if(state.native){
-        data.mode=mode.value;
+      const data={name:peerName,mode:integrated?mode.value:'common'};
+      if(data.mode!=='common'){
         if(mode.value==='vpn')data.client=client.value;
         else{
           if(!confirm('Применять общие правила роутера? Трафик без правила может выйти напрямую через WAN.'))return;

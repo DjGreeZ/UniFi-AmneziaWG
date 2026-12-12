@@ -14,7 +14,7 @@
 <p>Add up to four AWG connections, each with a separate private key. The gateway’s own VPN client limit and other active connections also apply.</p>
 
 <h2 id="models">Will it work on my gateway, including UDM Pro Max?</h2>
-<p>Use an <strong>ARM64 (aarch64)</strong> UniFi gateway with Network installed locally and root SSH access. The installer has no model list or version cutoff.</p><p>Both {{version}} panels were tested on UDR7 with UniFi OS 6.0.19 and Network 11.1.61. Other rows show earlier release tests. The engine can run from SSD on UDM Pro Max.</p>
+<p>Use an <strong>ARM64 (aarch64)</strong> UniFi gateway with Network installed locally and root SSH access. The installer has no model list or version cutoff.</p><p>We tested Client and Server 0.4.2 on UDM and 0.4.1 on UDR7. Both ran UniFi OS 6.0.19 and Network 11.1.61. UDM Pro Max supports running the engine from its SSD. <a href="{{langbase}}installation/#compatibility">See all tested versions</a>.</p>
 
 <h2 id="device-routing">How do I route selected UniFi devices through Amnezia?</h2>
 <p>After importing an AWG 3.1 configuration, select the created VPN profile in a native UniFi routing policy and assign the intended devices or networks. Enable Kill Switch. Test the external IP from a device assigned to the policy. Follow the <a href="{{langbase}}installation/#connect">first connection setup</a> for the full sequence.</p><p>Find and expand a UniFi rule under <strong>Policies</strong>. A pause icon marks disabled rules. Use <strong>Manage</strong> to edit several rules at once. The list refreshes when you return from another browser tab and warns you if a selected rule changed.</p>
@@ -41,6 +41,7 @@
 <p>In Client settings, choose two HTTPS targets and an interval. Every 10 seconds by default, the gateway checks the primary address through the tunnel and tries the secondary one if needed. Two consecutive failed cycles trigger failover to a healthy backup. Automatic return requires three successes by default.</p><p>Include both targets in <code>AllowedIPs</code>. The panel shows time to the first byte of the HTTPS response.</p>
 
 <h2 id="updates">Can I update UniFi OS and Network?</h2>
+<p><strong>UDM upgrade.</strong> With 0.4.1 installed, we upgraded UniFi OS from 5.1.34 through 5.1.35 to 6.0.19 and Network from 10.6.109 to 11.1.61. The panel was still available and Client passed traffic after the upgrade. Creating a server required 0.4.2.</p>
 <p>We recommend disabling automatic UniFi OS and Network updates. UI changes may prevent recovery. Check <a href="{{langbase}}installation/#compatibility">compatibility</a> before installation.</p><p>From 0.4.1, the panel checks GitHub daily. A new release appears in the footer with an <strong>Update</strong> button. The owner or a super admin confirms installation. You can dismiss the notice. To upgrade from 0.3.x or 0.4.0, run the installation command again. Existing configurations and keys are preserved.</p>
 
 <h2 id="migration">How do I upgrade from 0.2.x?</h2>

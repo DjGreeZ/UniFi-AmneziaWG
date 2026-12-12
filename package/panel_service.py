@@ -17,6 +17,7 @@ import time
 from urllib.parse import urlsplit
 
 from panel_common import native, UniFi
+from server_native import network_status
 import remote_access as remote
 import updater
 from telemetry import Collector
@@ -97,6 +98,15 @@ def registered_devices(actor):
 
 def server_with_routes(api, state, networks=None):
     """Expose just the selected VPN name for each Server device. No policy payloads."""
+    if state.get('native'):
+        state['network_status']='unknown'
+        try:
+            if networks is None:
+                networks=api.networks()
+            state['network_status']=network_status(state['native'],networks)
+        except Exception:
+            # Do not mistake a failed controller read for a deleted VLAN.
+            return state
     peers=[p['native'] for p in state.get('peers',[]) if (p.get('native') or {}).get('mode')=='vpn']
     for item in peers:
         item.pop('exit_name',None)
