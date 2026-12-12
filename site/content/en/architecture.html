@@ -2,7 +2,7 @@
 <p>The integration connects UniFi’s native WireGuard client to the AmneziaWG engine. UniFi selects devices and traffic through its routing policies; a local service forwards that traffic to an external AWG server.</p>
 <ol class="flow">
   <li><strong>LAN device</strong><span>A UniFi routing policy selects traffic for the VPN.</span></li>
-  <li><strong>Native WireGuard profile</strong><span>Sends traffic to the local address <code>127.0.0.1</code>.</span></li>
+  <li><strong>Native WireGuard profile</strong><span>Sends traffic to the local address <code>localhost</code>.</span></li>
   <li><strong>Local adapter</strong><span>The <code>awgb1…4</code> interface receives traffic inside the <code>awgm</code> network namespace.</span></li>
   <li><strong>AmneziaWG engine</strong><span>A routing table selects the primary or backup <code>awgo1…4</code> interface.</span></li>
   <li><strong>External AWG server</strong><span>Accepts the VPN connection using the imported client configuration.</span></li>
@@ -10,8 +10,8 @@
 <p>Each connection gets its own local adapter keys and UniFi profile. Separate routing tables and NAT operate inside <code>awgm</code>. The <code>amneziawg-go</code> engine runs in userspace and comes prebuilt, so no compilation on the gateway is required.</p>
 
 <h2 id="server">How a remote device reaches the internet</h2>
-<p>The phone establishes an incoming AWG tunnel to the UDP port on the gateway. Server sends its packets through the active exit of the selected AmneziaWG Client connection. A backup exit uses the same phone profile. The Server panel controls the choice of exit. Internet traffic is blocked when no exit is available.</p>
-<p>To reach devices on directly connected IPv4 LANs and VLANs, enable LAN access in Server settings. For AirPlay or printer discovery, also enable Bonjour and reimport the device profile. Discovery depends on the VPN app forwarding multicast into the tunnel. Both settings default to off.</p>
+<p>Devices share a VPN by default. If that tunnel fails, traffic switches to its backup. When both are down, the gateway blocks internet access. Profiles use Google Public DNS by default.</p><p>For per-device routing, choose <strong>Connect to UniFi</strong> in Server settings. Check the proposed VLAN and subnet before accepting the separate isolated network without DHCP. Existing profiles keep the shared exit. New devices have two options.</p><ul><li><strong>All traffic through VPN</strong>. Choose a Client connection. A new rule for this device appears in Objects with Kill Switch enabled.</li><li><strong>Follow UniFi policies</strong>. Set domain and IP routes in Server → Policies or in Objects. Unmatched traffic may go directly to the internet. DNS requests are directed to the gateway. Disable DNS over HTTPS on the device for domain rules.</li></ul><p>Both options isolate devices from the LAN and Bonjour. The device row shows the selected exit or rule status. On supported local interfaces, the Objects picker labels these devices with AWG.</p>
+<p>For shared VPN profiles only. To reach devices on directly connected IPv4 LANs and VLANs, enable LAN access in Server settings. For AirPlay or printer discovery, also enable Bonjour and reimport the device profile. Discovery depends on the VPN app forwarding multicast into the tunnel. Both settings default to off.</p>
 <h2 id="components">Components in version {{version}}</h2>
 <div class="table-scroll"><table>
   <thead><tr><th>Component</th><th>Role</th></tr></thead>
@@ -20,13 +20,13 @@
     <tr><td><code>panel-module.js</code>, <code>panel_service.py</code></td><td>Provides the UniFi panel, remote access settings and the standalone AWG panel API.</td></tr>
     <tr><td><code>telemetry.py</code></td><td>Records transfer rates, monthly traffic and 24-hour availability history in a local SQLite database.</td></tr>
     <tr><td><code>maintain.py</code>, <code>recovery.py</code></td><td>Maintains recognized UI changes, restores missing files and starts services.</td></tr>
-    <tr><td><code>server_manager.py</code>, <code>server_runtime.py</code></td><td>Accepts remote devices, issues their profiles and routes traffic through the selected Client connection.</td></tr>
+    <tr><td><code>server_manager.py</code>, <code>server_runtime.py</code></td><td>Accepts remote devices, issues their profiles and routes traffic through the selected Client connection.</td></tr><tr><td><code>server_native.py</code>, <code>policies.js</code></td><td>Isolated device network and UniFi rule management.</td></tr><tr><td><code>updater.py</code>, <code>release_source.py</code></td><td>Release checks, verified downloads and user-initiated upgrades.</td></tr>
   </tbody>
 </table></div>
 
 <h2 id="failover">How failover works</h2>
-<p>The service checks HTTPS connectivity to <code>1.1.1.1</code> through each tunnel and checks for a handshake. Two failed checks mark the primary tunnel unavailable. If its assigned backup is enabled and healthy, the route switches to that connection.</p>
-<p>The native UniFi WireGuard profile stays in place, preserving its routing policies. With automatic return enabled, three successful checks of the primary allow traffic to switch back. Switching time depends on how long the checks take; there is no guaranteed interval. The service does not recursively follow a chain of backup connections.</p>
+<p>In Client settings, choose two HTTPS targets and an interval. Every 10 seconds by default, the gateway checks the primary address through the tunnel and tries the secondary one if needed. Two consecutive failed cycles trigger failover to a healthy backup. Automatic return requires three successes by default.</p>
+<p>The same UniFi profile remains in use during failover. Failover does not follow a chain of backups. Timing depends on the interval and the duration of checks.</p>
 <aside class="callout"><p>If no usable exit is available, the service installs a blocking route. Also enable UniFi’s native <strong>Kill Switch</strong> for the routing policy, as described in the <a href="{{langbase}}installation/">installation guide</a>.</p></aside>
 
 <h2 id="recovery">Reboots and updates</h2>
