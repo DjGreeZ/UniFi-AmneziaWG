@@ -1,9 +1,11 @@
 """Build the public GitHub Pages site using only Python's standard library."""
 from pathlib import Path
 from html import escape
+import hashlib
 import json
 import re
 import shutil
+import struct
 from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,6 +18,14 @@ REPO = 'https://github.com/DjGreeZ/UniFi-AmneziaWG'
 VERSION = CONFIG['version']
 AWG_VERSION = CONFIG['awg_config_version']
 PAGES = CONFIG['pages']
+
+# Reuse the same cover for the homepage and link previews, including its intrinsic size.
+banner = (SOURCE / 'assets/banner.png').read_bytes()
+if not banner.startswith(b'\x89PNG\r\n\x1a\n') or banner[12:16] != b'IHDR':
+    raise ValueError('Expected a PNG cover at site/assets/banner.png')
+BANNER_WIDTH, BANNER_HEIGHT = struct.unpack('>II', banner[16:24])
+BANNER_PATH = 'assets/banner.png?v=' + hashlib.sha256(banner).hexdigest()[:12]
+
 
 def url(lang, key='home'):
     return BASE + ('en/' if lang == 'en' else '') + (key + '/' if key != 'home' else '')
@@ -93,7 +103,7 @@ def render(lang, key, page):
     if key == 'home':
         main = f"""<main id="main"><div class="wrap">
           <section class="intro">
-            <h1><img src="{PREFIX}assets/banner.png" width="1855" height="848" alt="{escape(page['title'])}" fetchpriority="high"></h1>
+            <h1><img src="{PREFIX}{BANNER_PATH}" width="{BANNER_WIDTH}" height="{BANNER_HEIGHT}" alt="{escape(page['title'])}" fetchpriority="high"></h1>
             <div class="intro-row"><div><p class="eyebrow"><a href="{release}">v{VERSION}</a> · {'Тестовая версия' if ru else 'Experimental release'} · ARM64 · IPv4</p>
             <p class="intro-text">{escape(page['lead'])}</p></div>
             <div class="actions"><a class="button primary" href="{local(lang, 'installation')}">{'Установить' if ru else 'Install'} <span aria-hidden="true">→</span></a>
@@ -110,8 +120,8 @@ def render(lang, key, page):
 {alternates}<link rel="alternate" hreflang="x-default" href="{url('ru', key)}">
 <meta property="og:type" content="website"><meta property="og:site_name" content="UniFi-AmneziaWG"><meta property="og:locale" content="{'ru_RU' if ru else 'en_US'}">
 <meta property="og:title" content="{escape(page['title'], quote=True)}"><meta property="og:description" content="{escape(page['description'], quote=True)}"><meta property="og:url" content="{canonical}">
-<meta property="og:image" content="{BASE}assets/banner.png"><meta property="og:image:width" content="1855"><meta property="og:image:height" content="848"><meta property="og:image:alt" content="{'AmneziaWG Client и Server для UniFi · AWG' if ru else 'AmneziaWG Client and Server for UniFi · AWG'} {AWG_VERSION}">
-<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="{BASE}assets/banner.png"><meta name="twitter:image:alt" content="{'AmneziaWG Client и Server для UniFi · AWG' if ru else 'AmneziaWG Client and Server for UniFi · AWG'} {AWG_VERSION}">
+<meta property="og:image" content="{BASE}{BANNER_PATH}"><meta property="og:image:width" content="{BANNER_WIDTH}"><meta property="og:image:height" content="{BANNER_HEIGHT}"><meta property="og:image:alt" content="{'AmneziaWG Client и Server для UniFi · AWG' if ru else 'AmneziaWG Client and Server for UniFi · AWG'} {AWG_VERSION}">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="{BASE}{BANNER_PATH}"><meta name="twitter:image:alt" content="{'AmneziaWG Client и Server для UniFi · AWG' if ru else 'AmneziaWG Client and Server for UniFi · AWG'} {AWG_VERSION}">
 <link rel="icon" type="image/svg+xml" href="{PREFIX}assets/favicon.svg"><link rel="stylesheet" href="{PREFIX}assets/site.css">
 {tags}<script type="application/ld+json">{json.dumps(schema, ensure_ascii=False).replace('</', '<\\/')}</script><script src="{PREFIX}assets/site.js" defer></script>
 </head><body><a class="skip-link" href="#main">{'К содержимому' if ru else 'Skip to content'}</a>
